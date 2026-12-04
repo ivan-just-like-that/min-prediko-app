@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
@@ -692,6 +692,8 @@ export const HELGDAGAR = [
 function KasualtalInnehall() {
   const searchParams = useSearchParams();
 
+  const [kyrkoar, setKyrkoar] = useState(null);
+
   // Tillstånd för kasualtyp, textkälla och val ('evangelieboken', 'egen', 'ingen')
   const [kasualTyp, setKasualTyp] = useState('dop'); // 'dop', 'vigsel', 'begravning'
   const [textKalla, setTextKalla] = useState('evangelieboken');
@@ -735,6 +737,94 @@ function KasualtalInnehall() {
     { name: 'Predikantpepp', desc: 'Uppmuntran, quiz, poesi mm', href: '/predikantpepp', icon: Sprout, isAi: true },
     { name: 'Populärt', desc: 'Se vad andra utforskar', href: '/populart', icon: TrendingUp, isAi: false },
   ];
+
+  const harForvaltFranKyrkoar = useRef(false);
+  const harForvaltArgang = useRef(false);
+
+  // --- HÄMTA KYRKOÅRSDATA, FÖRVÄLJ NÄSTKOMMANDE HELGDAG & ÅRGÅNG (ENDAST EN GÅNG) ---
+  useEffect(() => {
+    let active = true;
+
+    const normaliseraNamn = (str) =>
+      String(str || '')
+        .toLowerCase()
+        .replace(/\be\.\s*/g, 'efter ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    const delaAlternativ = (str) =>
+      normaliseraNamn(str)
+        .split(/\s*(?:\/|\beller\b)\s*/i)
+        .map((del) => del.trim())
+        .filter(Boolean);
+
+      const tolkaArgangFranKyrkoar = (holiday) => {
+      if (!holiday) return null;
+
+      const num = Number(holiday.currentSeriesNumber ?? holiday.seriesNumber);
+      if (num === 1 || num === 2 || num === 3) {
+        return `argang${num}`;
+      }
+
+      const rawSeries = String(holiday.series || holiday.argang || '').trim();
+      const sifferMatch = rawSeries.match(/\b([1-3])\b/);
+      if (sifferMatch) {
+        return `argang${sifferMatch[1]}`;
+      }
+
+      const upper = rawSeries.toUpperCase();
+      if (/\bIII\b/.test(upper)) return 'argang3';
+      if (/\bII\b/.test(upper)) return 'argang2';
+      if (/\bI\b/.test(upper)) return 'argang1';
+
+      return null;
+    };
+
+    fetch('/api/kyrkoaret')
+      .then((res) => res.json())
+      .then((data) => {
+        if (!active || !data?.holiday) return;
+        setKyrkoar(data.holiday);
+
+        const urlHelgdag = searchParams.get('helgdag');
+        const urlArgang = searchParams.get('argang');
+        const giltigaArgangar = ['argang1', 'argang2', 'argang3'];
+
+        if (!harForvaltFranKyrkoar.current) {
+          harForvaltFranKyrkoar.current = true;
+
+          const aktuellEllerSenasteHelgdag =
+            data.holiday.currentHolidayName || data.holiday.colorSourceName || data.holiday.name;
+
+          if (!urlHelgdag && aktuellEllerSenasteHelgdag) {
+            const apiAlternativ = delaAlternativ(aktuellEllerSenasteHelgdag);
+
+            const matchandeHelgdag = HELGDAGAR.find((h) => {
+              const listaAlternativ = delaAlternativ(h.namn);
+              return listaAlternativ.some((l) => apiAlternativ.includes(l));
+            });
+
+            if (matchandeHelgdag) {
+              setValdHelgdagNamn(matchandeHelgdag.namn);
+            }
+          }
+        }
+
+        const harGiltigUrlArgang = Boolean(urlArgang && giltigaArgangar.includes(urlArgang));
+        if (!harGiltigUrlArgang && !harForvaltArgang.current) {
+          const beraknadArgang = tolkaArgangFranKyrkoar(data.holiday);
+          if (beraknadArgang) {
+            harForvaltArgang.current = true;
+            setValdArgang(beraknadArgang);
+          }
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [searchParams]);
 
   // --- HÄMTA PROFIL OCH LYSSNA PÅ INLOGGNINGSÄNDRINGAR ---
   useEffect(() => {
@@ -809,7 +899,8 @@ function KasualtalInnehall() {
       }
     }
 
-    if (urlArgang) {
+    if (urlArgang && ['argang1', 'argang2', 'argang3'].includes(urlArgang)) {
+      harForvaltArgang.current = true;
       setValdArgang(urlArgang);
     }
 
@@ -818,6 +909,7 @@ function KasualtalInnehall() {
       const hittad = HELGDAGAR.find((h) => h.namn.toLowerCase() === rentHelgdagNamn.toLowerCase());
 
       if (hittad) {
+        harForvaltFranKyrkoar.current = true;
         setValdHelgdagNamn(hittad.namn);
 
         if (urlTextKalla === 'evangelieboken' && urlTextTyp) {
@@ -874,7 +966,11 @@ function KasualtalInnehall() {
   const arKrediterSlut = hasNoCredits(credits, isTester);
   const aiKnapparInaktiverade = laddarAi || (Boolean(user) && arKrediterSlut);
 
-  const hanteraAiAnrop = async (instruktion, etikett, { inkluderaFraga = true } = {}) => {
+  const hanteraAiAnrop = async (
+    instruktion,
+    etikett,
+    { inkluderaFraga = true, populartSoktyp = 'Fri sökning' } = {}
+  ) => {
     const textAttSkicka = instruktion || aiPrompt;
     const rubrik = etikett || aiPrompt || 'Egen fråga';
 
@@ -942,20 +1038,38 @@ function KasualtalInnehall() {
         return;
       }
 
+      const arFritextSokning = !instruktion;
+      const arEvangelieboken = textKalla === 'evangelieboken';
+      const renBibelstalle =
+        arEvangelieboken && valdPredikotext
+          ? String(valdPredikotext).replace(/^(Gammaltestamentlig text|Epistel|Evangelium):\s*/i, '').trim()
+          : null;
+
+       const harEgenKontext = Boolean(
+        (personligBakgrund && personligBakgrund.trim()) ||
+          (textKalla === 'egen' && egenText && egenText.trim())
+      );
+
+      // Skicka aldrig personligBakgrund, egenText eller egen fritext-prompt till Populärt
       const payload = {
         prompt: fullPrompt,
         sida: 'kasualtal',
         verktyg: typNamn,
-        helgdag:
-          textKalla === 'evangelieboken'
-            ? valdHelgdag?.namn || 'Ej angiven helgdag'
-            : textKalla === 'egen'
-            ? 'Egen text'
-            : 'Ingen bibeltext',
-        tema: egenText || valdHelgdag?.tema || 'Ej angivet tema',
-        argang: valdArgang,
-        valdPredikotext: textKalla === 'evangelieboken' ? `${textTypNamn}: ${valdPredikotext}` : egenText,
+        helgdag: arEvangelieboken ? valdHelgdag?.namn || null : null,
+        tema: arEvangelieboken ? valdHelgdag?.tema || null : null,
+        argang: arEvangelieboken ? valdArgang : null,
+        valdPredikotext: renBibelstalle ? `${textTypNamn}: ${renBibelstalle}` : null,
         inkluderaFraga,
+        populart: {
+          kasualTyp: typNamn,
+          soktyp: arFritextSokning ? 'Fri sökning' : populartSoktyp,
+          helgdag: arEvangelieboken ? valdHelgdag?.namn || null : null,
+          tema: arEvangelieboken ? valdHelgdag?.tema || null : null,
+          bibelstalle: renBibelstalle,
+          argang: arEvangelieboken ? valdArgang : null,
+          kontextEtikett: harEgenKontext ? 'egen kontext' : null,
+          innehallerPrivatText: false,
+        },
       };
 
       const res = await fetch('/api/generate', {
@@ -1223,6 +1337,46 @@ function KasualtalInnehall() {
             <p className="text-xs sm:text-sm text-[#575c58] leading-relaxed">
               Skapa teologiskt genomtänkta och personligt anpassade kasualtal för dop, vigsel och begravning. Kombinera kyrkoårets texter, egna bibelställen eller teman med personlig bakgrund för att få förslag på dispositioner, inledningar och psalmer.
             </p>
+            {/* TUNN SIDFOT FÖR KYRKOÅRET */}
+            {kyrkoar && (
+              <div className="mt-5 pt-4 border-t border-[#e8e4df]/80 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs text-[#575c58]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-[#8c918d] shrink-0">
+                    {kyrkoar.isToday ? 'Idag:' : 'Nästa helgdag:'}
+                  </span>
+                  <span className="font-semibold text-[#1a1d1b] truncate">
+                    {kyrkoar.name}
+                  </span>
+                  <span
+                    className={`w-2.5 h-2.5 rounded-full shrink-0 ${(kyrkoar.targetColor || kyrkoar.color).dot}`}
+                    title={
+                      kyrkoar.isToday
+                        ? `Liturgisk färg: ${kyrkoar.color.label}`
+                        : `Liturgisk färg för ${kyrkoar.name}: ${(kyrkoar.targetColor || kyrkoar.color).label}`
+                    }
+                  />
+                  <span className="text-[#8c918d] shrink-0">
+                    ({new Date(kyrkoar.date).toLocaleDateString('sv-SE', {
+                      day: 'numeric',
+                      month: 'short',
+                    })})
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 text-[11px] text-[#575c58] shrink-0">
+                  <span>
+                    {kyrkoar.isToday ? 'Färg:' : 'Innevarande veckas färg:'}{' '}
+                    <strong className="font-medium text-[#1a1d1b]">{kyrkoar.color.label}</strong>
+                  </span>
+                  {kyrkoar.series && (
+                    <>
+                      <span className="text-[#d6d1ca]">•</span>
+                      <span>{kyrkoar.series}</span>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* 2-SPALTSLAYOUT */}
@@ -1430,7 +1584,7 @@ function KasualtalInnehall() {
                   3. Personlig bakgrund &amp; kontext
                 </h2>
                 <p className="text-xs text-[#575c58] mb-3 leading-relaxed">
-                  Beskriv kontexten anonymt för att hjälpa AI:n att ge anpassade förslag.
+                  Beskriv kontexten anonymt för att hjälpa AI-assistenten att ge anpassade förslag.
                   <strong className="block text-[#1a1d1b] mt-0.5">
                     Av sekretess- och integritetsskäl: undvik riktiga namn, efternamn och känsliga personuppgifter.
                   </strong>
@@ -1461,9 +1615,9 @@ function KasualtalInnehall() {
                   <strong className="text-[#1a1d1b]">{aktivTextBeskrivning}</strong>
                 </div>
 
-                {user && arKrediterSlut && (
+                {!authLoading && user && !isTester && credits !== null && arKrediterSlut && (
                   <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                    Du har <strong className="font-bold">0 krediter</strong> kvar. Du kan inte göra fler AI-anrop förrän du har fått eller köpt fler krediter.
+                    Du har 0 krediter kvar. Fyll på krediter för att ta fram fler förslag.
                   </div>
                 )}
 
@@ -1480,7 +1634,8 @@ function KasualtalInnehall() {
                       onClick={() =>
                         hanteraAiAnrop(
                           `Ge 2–3 olika förslag på disposition och strukturellt upplägg för talet. För varje del, ge korta köranvisningar för hur den personliga bakgrunden och eventuell text vävs samman.`,
-                          'Disposition'
+                          'Disposition',
+                          { populartSoktyp: 'Disposition' }
                         )
                       }
                       disabled={aiKnapparInaktiverade}
@@ -1494,7 +1649,8 @@ function KasualtalInnehall() {
                       onClick={() =>
                         hanteraAiAnrop(
                           `Ge 3 förslag på faktiska inledningsord (hälsningsord enligt kyrkohandbokens stil) att säga direkt när handlingen inleds. Formulera dem varmt, värdigt och anpassat efter tillfället och den personliga kontexten.`,
-                          'Inledningsord'
+                          'Inledningsord',
+                          { populartSoktyp: 'Inledning' }
                         )
                       }
                       disabled={aiKnapparInaktiverade}
@@ -1509,7 +1665,8 @@ function KasualtalInnehall() {
                     onClick={() =>
                       hanteraAiAnrop(
                         `Ge 4–5 tematiskt passande psalmförslag ur Den svenska psalmboken eller tillägg som lämpar sig för detta tillfälle. Motivera kort varför varje psalm passar.`,
-                        'Psalmförslag'
+                        'Psalmförslag',
+                        { populartSoktyp: 'Psalmer' }
                       )
                     }
                     disabled={aiKnapparInaktiverade}
@@ -1524,12 +1681,17 @@ function KasualtalInnehall() {
                     type="text"
                     value={aiPrompt}
                     onChange={(e) => setAiPrompt(e.target.value)}
-                    placeholder="Eller skriv en egen fråga om talet till AI-assistenten..."
+                    placeholder="Eller skriv en egen fråga till AI-assistenten..."
                     className="w-full px-4 py-3 rounded-xl border border-[#e8e4df] bg-[#faf8f5] text-xs text-[#1a1d1b] placeholder:text-[#a09a90] focus:outline-none focus:border-[#2d3732] mb-3"
                   />
                   <button
                     type="button"
-                    onClick={() => hanteraAiAnrop(null, null, { inkluderaFraga: false })}
+                    onClick={() =>
+                      hanteraAiAnrop(null, null, {
+                        inkluderaFraga: false,
+                        populartSoktyp: 'Fri sökning',
+                      })
+                    }
                     disabled={aiKnapparInaktiverade}
                     className="w-full py-3 bg-[#2d3732] hover:bg-[#1f2723] text-white rounded-xl text-xs font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm cursor-pointer"
                   >
@@ -1577,6 +1739,11 @@ function KasualtalInnehall() {
                     </div>
                     <div className="text-xs sm:text-sm leading-relaxed text-[#2d312e] whitespace-pre-wrap font-sans">
                       {item.svar}
+                    </div>
+                    <div className="mt-4 pt-2.5 border-t border-[#e8e4df]/70">
+                      <p className="text-[11px] leading-relaxed text-[#8c918d]">
+                        AI-genererat arbetsstöd – dubbelkolla alltid bibelreferenser, psalmnummer och årtal.
+                      </p>
                     </div>
                   </div>
                 ))}

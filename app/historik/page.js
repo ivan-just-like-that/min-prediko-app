@@ -475,7 +475,7 @@ Svaret SKALL struktureras och delas upp i exakt följande punkter och underrubri
             <p className="text-xs sm:text-sm text-[#575c58] leading-relaxed mb-6">
               Ett kraftfullt verktyg för exegetisk och historisk fördjupning. Få en strukturerad genomgång av textens historiska kontext,
               ursprungliga mottagare och kulturella värld. Verktyget lyfter fram både den vetenskapliga samsynen och de spännande akademiska
-              debatterna och hjälper dig dessutom med förslag på litteratur för att studera vidare.
+              debatterna. Du får dessutom förslag på litteratur för att studera vidare.
             </p>
 
             {!authLoading && user && !isTester && credits !== null && arKrediterSlut && (
@@ -564,6 +564,11 @@ Svaret SKALL struktureras och delas upp i exakt följande punkter och underrubri
                     </div>
                     <div className="text-xs sm:text-sm leading-relaxed text-[#2d312e] whitespace-pre-wrap font-sans">
                       {item.svar}
+                    </div>
+                    <div className="mt-4 pt-2.5 border-t border-[#e8e4df]/70">
+                      <p className="text-[11px] leading-relaxed text-[#8c918d]">
+                        AI-genererat arbetsstöd – dubbelkolla alltid bibelreferenser och årtal etc innan du använder texten.
+                      </p>
                     </div>
                   </div>
                 ))}

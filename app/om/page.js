@@ -335,8 +335,8 @@ export default function OmPage() {
             </h2>
 
             <p>
-              Jag som skapat appen heter Patric och är prästvigd i Svenska kyrkan för Växjö stift 2004. De senaste åren har jag dock jobbat 
-              heltid med min hobby inom fotografi, men tankarna på såväl prästämbetet som kyrkan finns alltid med. <br />
+              Jag som skapat appen heter Patric och är prästvigd i Svenska kyrkan 2004. De senaste åren har jag dock jobbat 
+              heltid med min hobby inom fotografi, men tankarna på såväl teologi som kyrkan finns alltid med. <br />
               Som präst är jag extra intresserad av förkunnelsen – allt från arbetet med texternas historia till retorik och framförande. Att nå fram till 
               människor. Men jag tycker samtidigt att det är svårt och har våndats många sena lördagar, haha. Det här är bakgrunden till 
               att jag utvecklar den här tjänsten, dels för att det är mitt stora intresse, dels för att jag gärna skulle vilja ha dessa verktyg själv i tjänsten.

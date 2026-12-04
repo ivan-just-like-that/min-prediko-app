@@ -22,6 +22,36 @@ import {
   X
 } from 'lucide-react';
 
+const PREDIKOIDEER_VAL = new Set([
+  'Predikodisposition',
+  'Liknelser',
+  'Psalmförslag',
+  'Egna tankar',
+]);
+
+const TILLATNA_VERKTYG_ETIKETTER = new Set([
+  'Predikodisposition',
+  'Disposition',
+  'Liknelser',
+  'Psalmförslag',
+  'Egna tankar',
+  'Inledning',
+  'Psalmer',
+  'Andakt',
+  'Lekar',
+  'Fri sökning',
+  'Sökning',
+]);
+
+function arSakerKortText(str, maxLangd = 75) {
+  if (!str || typeof str !== 'string') return false;
+  const trimmed = str.trim();
+  if (!trimmed) return false;
+  if (trimmed.length > maxLangd) return false;
+  if (/[!?]/.test(trimmed)) return false;
+  return true;
+}
+
 export default function PopulartPage() {
   const [sokningar, setSokningar] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -51,7 +81,6 @@ export default function PopulartPage() {
     { name: 'Populärt', desc: 'Se vad andra utforskar', href: '/populart', icon: TrendingUp, isAi: false },
   ];
 
-  // --- HÄMTA PROFIL OCH LYSSNA PÅ INLOGGNINGSÄNDRINGAR ---
   useEffect(() => {
     fetchProfile();
 
@@ -93,11 +122,10 @@ export default function PopulartPage() {
 
   useEffect(() => {
     async function hamtaSokningar() {
-      // Hämtar de 20 senaste sökningarna (exkluderar predikopepp)
       const { data, error } = await supabase
         .from('popular_searches')
         .select('*')
-        .neq('sida', 'predikopepp')
+        .not('sida', 'in', '("predikopepp","predikantpepp")')
         .order('created_at', { ascending: false })
         .limit(20);
 
@@ -112,7 +140,6 @@ export default function PopulartPage() {
     hamtaSokningar();
   }, []);
 
-  // Mappning för dina aktiva verktygssidor
   const getSidaInfo = (sidaKey) => {
     switch (sidaKey) {
       case 'predikoideer':
@@ -132,16 +159,38 @@ export default function PopulartPage() {
     }
   };
 
-  // Bygger H2-rubriken för alla typer av verktygskort
+  const getVerktygEtikett = (item) => {
+    if (item.sida === 'barn-unga' || item.sida === 'barn-och-unga') {
+      return 'Barn & unga';
+    }
+    if (item.sida === 'kasualtal' || item.sida === 'kasual') {
+      return 'Kasualtal';
+    }
+
+    if (item.sida === 'predikoideer') {
+      if (item.verktyg === 'Disposition' || item.verktyg === 'Predikodisposition') {
+        return 'Predikodisposition';
+      }
+      if (item.verktyg === 'Liknelser') {
+        return 'Liknelser';
+      }
+      if (item.verktyg === 'Psalmförslag' || item.verktyg === 'Psalmer') {
+        return 'Psalmförslag';
+      }
+      if (item.verktyg === 'Egna tankar' || item.verktyg === 'Fri sökning') {
+        return 'Egna tankar';
+      }
+      return 'Egna tankar';
+    }
+
+    return TILLATNA_VERKTYG_ETIKETTER.has(item.verktyg) ? item.verktyg : 'Sökning';
+  };
+
   const getKortRubrik = (item) => {
     if (item.sida === 'barn-unga' || item.sida === 'barn-och-unga') {
       const inriktning = item.verktyg || 'Andakt & budskap';
-      const alderskategori = item.helgdag || '';
-      
-      if (alderskategori) {
-        return `${inriktning} (${alderskategori})`;
-      }
-      return inriktning;
+      const alderskategori = arSakerKortText(item.helgdag, 25) ? item.helgdag.trim() : '';
+      return alderskategori ? `${inriktning} (${alderskategori})` : inriktning;
     }
 
     if (item.sida === 'kasualtal' || item.sida === 'kasual') {
@@ -156,41 +205,47 @@ export default function PopulartPage() {
         tillfalle = 'Griftetal';
       }
 
+      const harEgenKontext = kombineradText.includes('egen kontext');
+
       let renHelgdag = (item.helgdag || '')
+        .replace(/^(doptal|vigseltal|griftetal|kasualtal)\s*\(/i, '')
+        .replace(/\)$/, '')
         .replace(/doptal|vigseltal|griftetal|begravning/gi, '')
-        .replace(/disposition|inledning|psalmförslag|egen fråga/gi, '')
+        .replace(/disposition|inledning|psalmförslag|egen fråga|fri sökning|egna tankar/gi, '')
         .replace(/[()•]/g, '')
         .trim();
 
-      if (!renHelgdag) {
+      if (harEgenKontext) {
+        const utanKontext = renHelgdag.replace(/egen kontext/gi, '').trim();
+        return utanKontext && utanKontext.toLowerCase() !== 'ej angiven helgdag'
+          ? `${tillfalle} (${utanKontext} • egen kontext)`
+          : `${tillfalle} (egen kontext)`;
+      }
+
+      if (!arSakerKortText(renHelgdag, 60) || renHelgdag.toLowerCase() === 'ej angiven helgdag') {
         renHelgdag = 'Egen text';
       }
 
       return `${tillfalle} (${renHelgdag})`;
     }
 
-    return item.helgdag;
-  };
+    if (arSakerKortText(item.helgdag, 65) && item.helgdag.trim() !== 'Ej angiven helgdag') {
+      return item.helgdag.trim();
+    }
 
-  const getVerktygEtikett = (item) => {
-    if (item.sida === 'barn-unga' || item.sida === 'barn-och-unga') {
-      return 'Barn & unga';
+    if (arSakerKortText(item.predikotext, 60) && item.predikotext.trim() !== 'Ej angiven text') {
+      return item.predikotext.trim();
     }
-    if (item.sida === 'kasualtal' || item.sida === 'kasual') {
-      return 'Kasualtal';
-    }
-    return item.verktyg || 'Sökning';
+
+    return getVerktygEtikett(item);
   };
 
   return (
     <div className="min-h-screen bg-[#faf8f5] text-[#2d312e] font-sans antialiased selection:bg-[#2d3732] selection:text-white flex flex-col justify-between">
       <div>
-        
-        {/* HEADER (ATTIO-STYLE NAVIGATION) */}
+        {/* HEADER */}
         <header className="sticky top-0 z-50 bg-[#faf8f5]/85 backdrop-blur-md border-b border-[#e8e4df]/80">
           <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
-            
-            {/* LOGOTYP & MENY */}
             <div className="flex items-center gap-8">
               <Link href="/" className="flex items-center gap-2">
                 <span className="font-bold text-xl tracking-tight text-[#1a1d1b]">PREDIKA</span>
@@ -199,7 +254,6 @@ export default function PopulartPage() {
                 </span>
               </Link>
 
-              {/* DESKTOP MENY */}
               <nav className="hidden md:flex items-center gap-1">
                 <div className="relative" onMouseLeave={() => setToolsOpen(false)}>
                   <button 
@@ -252,7 +306,6 @@ export default function PopulartPage() {
               </nav>
             </div>
 
-            {/* HÖGER NAVIGATION (LOGIN / KONTO) */}
             <div className="hidden md:flex items-center gap-4">
               {!authLoading && user ? (
                 <div className="flex items-center gap-3">
@@ -283,7 +336,6 @@ export default function PopulartPage() {
               )}
             </div>
 
-            {/* MOBIL MENY-KNAPP */}
             <button 
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -293,7 +345,6 @@ export default function PopulartPage() {
             </button>
           </div>
 
-          {/* MOBIL MENY */}
           {mobileMenuOpen && (
             <div className="md:hidden bg-white border-b border-[#e8e4df] px-6 py-4 space-y-4">
               <div className="text-xs font-bold uppercase tracking-wider text-[#8c918d]">Verktyg</div>
@@ -350,7 +401,6 @@ export default function PopulartPage() {
           )}
         </header>
 
-        {/* ANVÄNDARSTATUS */}
         {user && (
           <div className="bg-white border-b border-[#e8e4df] py-2 px-6">
             <div className="max-w-[1100px] mx-auto flex justify-between items-center text-xs text-[#575c58]">
@@ -359,10 +409,7 @@ export default function PopulartPage() {
           </div>
         )}
 
-        {/* HUVUDINNEHÅLL */}
         <main className="max-w-[1100px] mx-auto px-6 pt-12 pb-16">
-          
-          {/* INTRO-RUTA */}
           <div className="bg-white p-5 sm:p-8 rounded-2xl border border-[#e8e4df] shadow-[0_4px_20px_rgba(0,0,0,0.02)] mb-8">
             <div className="flex items-start sm:items-center gap-3 mb-3 min-w-0">
               <div className="w-10 h-10 rounded-xl bg-[#faf8f5] border border-[#e8e4df] flex items-center justify-center text-[#2d3732] shrink-0">
@@ -378,7 +425,6 @@ export default function PopulartPage() {
             </p>
           </div>
 
-          {/* SÖKNINGAR GRID */}
           {loading ? (
             <div className="bg-white p-8 rounded-2xl border border-[#e8e4df] text-center text-[#575c58] text-xs sm:text-sm">
               Laddar senaste sökningarna...
@@ -392,13 +438,19 @@ export default function PopulartPage() {
               {sokningar.map((item) => {
                 const info = getSidaInfo(item.sida);
                 const Icon = info.icon;
+                const verktygEtikett = getVerktygEtikett(item);
 
-                const predikotextLower = (item.predikotext || '').toLowerCase();
-                const valdTextTyp = 
-                predikotextLower.includes('gammaltestamentlig') || 
-                predikotextLower.includes('gt:') || 
-                predikotextLower.startsWith('gt ') ||
-                predikotextLower.startsWith('gt')
+                const renText = item.predikotext && item.predikotext !== 'Ej angiven text'
+                  ? item.predikotext.replace(/^(Gammaltestamentlig text|Epistel|Evangelium):\s*/i, '').trim()
+                  : '';
+
+                const harValdText = Boolean(renText && arSakerKortText(renText, 60));
+                const predikotextLower = renText.toLowerCase();
+                const valdTextTyp =
+                  predikotextLower.includes('gammaltestamentlig') ||
+                  predikotextLower.includes('gt:') ||
+                  predikotextLower.startsWith('gt ') ||
+                  predikotextLower.startsWith('gt')
                     ? 'gt'
                     : predikotextLower.includes('epistel')
                     ? 'epistel'
@@ -407,8 +459,16 @@ export default function PopulartPage() {
                 const renHelgdagNamn = (item.helgdag || '')
                   .replace(/^(doptal|vigseltal|griftetal|kasualtal)\s*\(/i, '').replace(/\)$/, '')
                   .replace(/doptal|vigseltal|griftetal|begravning/gi, '')
+                  .replace(/disposition|inledning|psalmförslag|egen fråga|fri sökning|egna tankar/gi, '')
+                  .replace(/egen kontext/gi, '')
                   .replace(/[()•]/g, '')
                   .trim();
+
+                const sakerHelgdagParam =
+                  arSakerKortText(renHelgdagNamn, 60) &&
+                  renHelgdagNamn.toLowerCase() !== 'ej angiven helgdag'
+                    ? renHelgdagNamn
+                    : '';
 
                 const kombinerad = `${item.verktyg || ''} ${item.helgdag || ''}`.toLowerCase();
                 const kasualTypParam = kombinerad.includes('vigsel') ? 'vigsel' 
@@ -419,10 +479,32 @@ export default function PopulartPage() {
                 if (item.sida === 'barn-unga' || item.sida === 'barn-och-unga') {
                   malUrl = '/barn-och-unga';
                 } else if (item.sida === 'kasualtal' || item.sida === 'kasual') {
-                  malUrl = `${info.url}?helgdag=${encodeURIComponent(renHelgdagNamn)}&kasualTyp=${kasualTypParam}&textKalla=evangelieboken&textTyp=${valdTextTyp}&argang=${encodeURIComponent(item.argang || 'argang1')}`;
+                  const params = new URLSearchParams();
+                  if (sakerHelgdagParam) params.set('helgdag', sakerHelgdagParam);
+                  params.set('kasualTyp', kasualTypParam);
+                  if (harValdText) {
+                    params.set('textKalla', 'evangelieboken');
+                    params.set('textTyp', valdTextTyp);
+                  }
+                  params.set('argang', item.argang || 'argang1');
+                  malUrl = `${info.url}?${params.toString()}`;
                 } else {
-                  malUrl = `${info.url}?helgdag=${encodeURIComponent(renHelgdagNamn)}&textKalla=evangelieboken&textTyp=${valdTextTyp}&argang=${encodeURIComponent(item.argang || 'argang1')}`;
+                  const params = new URLSearchParams();
+                  if (sakerHelgdagParam) params.set('helgdag', sakerHelgdagParam);
+                  if (harValdText) {
+                    params.set('textKalla', 'evangelieboken');
+                    params.set('textTyp', valdTextTyp);
+                  }
+                  params.set('argang', item.argang || 'argang1');
+                  malUrl = `${info.url}?${params.toString()}`;
                 }
+
+                const visaTema =
+                  item.tema &&
+                  item.tema !== 'Ej angivet tema' &&
+                  arSakerKortText(item.tema, 45);
+
+                const visaValdText = harValdText;
 
                 return (
                   <Link
@@ -437,7 +519,7 @@ export default function PopulartPage() {
                       </div>
 
                       <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#faf8f5] text-[#575c58] border border-[#e8e4df]">
-                        {getVerktygEtikett(item)}
+                        {verktygEtikett}
                       </span>
                     </div>
 
@@ -446,15 +528,15 @@ export default function PopulartPage() {
                       <ArrowUpRight className="w-4 h-4 text-[#c2beb6] group-hover:text-[#1a1d1b] transition-colors shrink-0" />
                     </h2>
 
-                    {item.tema && item.tema !== 'Ej angivet tema' && (
-                      <p className="text-xs text-[#575c58] mt-2 leading-relaxed">
-                        <span className="font-semibold text-[#1a1d1b]">Tema/Bibelställe:</span> {item.tema}
+                    {visaValdText && (
+                      <p className="text-xs text-[#2d3732] mt-2 leading-relaxed">
+                        <span className="font-semibold text-[#1a1d1b]">Vald text:</span> {renText}
                       </p>
                     )}
 
-                    {item.predikotext && item.predikotext !== 'Ej angiven text' && (
-                      <p className="text-xs text-[#8c918d] mt-1 leading-relaxed">
-                        <span className="font-medium">Text:</span> {item.predikotext}
+                    {visaTema && (
+                      <p className="text-xs text-[#575c58] mt-1 leading-relaxed">
+                        <span className="font-semibold text-[#1a1d1b]">Tema:</span> {item.tema.trim()}
                       </p>
                     )}
                   </Link>
@@ -463,7 +545,6 @@ export default function PopulartPage() {
             </div>
           )}
 
-          {/* NAVIGERA TILL ANDRA VERKTYG */}
           <section className="mt-16 pt-8 border-t border-[#e8e4df]">
             <h3 className="text-xs font-bold uppercase tracking-widest text-[#8c918d] mb-6 text-center">
               Utforska fler verktyg
@@ -501,14 +582,11 @@ export default function PopulartPage() {
               })}
             </div>
           </section>
-
         </main>
       </div>
 
-      {/* ATTIO-STYLE FOOTER */}
       <footer className="border-t border-[#e8e4df] bg-white py-16 mt-20">
         <div className="max-w-6xl mx-auto px-6 grid grid-cols-2 md:grid-cols-4 gap-8">
-          
           <div className="col-span-2 space-y-3">
             <span className="font-bold text-lg tracking-tight text-[#1a1d1b]">PREDIKA</span>
             <p className="text-xs text-[#8c918d] max-w-xs leading-relaxed">
@@ -537,11 +615,9 @@ export default function PopulartPage() {
               <li><Link href="/villkor" className="hover:text-[#1a1d1b] transition-colors">Användarvillkor</Link></li>
             </ul>
           </div>
-
         </div>
       </footer>
 
-      {/* INLOGGNINGSMODAL */}
       <AuthModal 
         isOpen={showAuthModal} 
         onClose={() => setShowAuthModal(false)} 
@@ -551,7 +627,6 @@ export default function PopulartPage() {
           fetchProfile();
         }} 
       />
-
     </div>
   );
 }

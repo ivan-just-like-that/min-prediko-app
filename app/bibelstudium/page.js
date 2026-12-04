@@ -515,7 +515,7 @@ useEffect(() => {
             </div>
           )}
 
-          {/* HISTORIKSEKTION */}
+{/* HISTORIKSEKTION */}
           <section className="bg-white p-8 rounded-2xl border border-[#e8e4df] shadow-[0_4px_20px_rgba(0,0,0,0.02)]">
             <div className="flex justify-between items-center mb-6 border-b border-[#e8e4df] pb-4">
               <h2 className="text-sm font-bold uppercase tracking-wider text-[#8c918d]">
@@ -557,6 +557,11 @@ useEffect(() => {
                     </div>
                     <div className="text-xs sm:text-sm leading-relaxed text-[#2d312e] whitespace-pre-wrap font-sans">
                       {item.svar}
+                    </div>
+                    <div className="mt-4 pt-2.5 border-t border-[#e8e4df]/70">
+                      <p className="text-[11px] leading-relaxed text-[#8c918d]">
+                        AI-genererat arbetsstöd – dubbelkolla alltid bibelreferenser, psalmnummer och årtal.
+                      </p>
                     </div>
                   </div>
                 ))}

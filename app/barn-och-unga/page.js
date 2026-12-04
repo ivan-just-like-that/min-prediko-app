@@ -215,6 +215,7 @@ function BarnOchUngaInnehall() {
         'ungdomar och konfirmander (14+ år / Konfa) (fokus på ärlighet, existentiella frågor, identitet och djup, helt utan klyschor)';
     }
 
+    let lekTypEtikett = null;
     if (huvudLage === 'andakt') {
       promptText = `
 Du är en erfaren ungdomspräst och barn- och ungdomsledare i kyrkan.
@@ -237,14 +238,19 @@ Strukturera svaret tydligt enligt följande punkter:
 `;
     } else {
       let lekTypNamn = '';
-      if (lekTyp === 'lara-kanna')
+      if (lekTyp === 'lara-kanna') {
         lekTypNamn = 'Lära känna / Ice-breakers (namnlekar, avväpnande övningar)';
-      else if (lekTyp === 'samarbete')
+        lekTypEtikett = 'Lära känna';
+      } else if (lekTyp === 'samarbete') {
         lekTypNamn = 'Samarbete & Teambuilding (lösa problem i grupp, bygga laganda)';
-      else if (lekTyp === 'energi')
+        lekTypEtikett = 'Samarbete';
+      } else if (lekTyp === 'energi') {
         lekTypNamn = 'Energi & Rörelse (högt tempo, skratta ihop, spring/rörelse)';
-      else if (lekTyp === 'reflektion')
+        lekTypEtikett = 'Energi & Rörelse';
+      } else if (lekTyp === 'reflektion') {
         lekTypNamn = 'Reflektion, Tillit & Djup (skapa trygghet, lyssna på varandra)';
+        lekTypEtikett = 'Reflektion & Tillit';
+      }
 
       promptText = `
 Du är en erfaren fritids- och ungdomsledare i kyrkan.
@@ -266,16 +272,25 @@ För varje lek ska du tydligt ange:
 
     try {
       const verktygNamn = huvudLage === 'andakt' ? 'Andakt & budskap' : 'Lekar & övningar';
+      const populartSoktyp = huvudLage === 'andakt' ? 'Andakt' : 'Lekar';
       const aldersKategoriText = alder === '14+' ? '14+ / Konfa' : `${alder} år`;
       const valttTemaHeader = amneEllerText.trim() ? amneEllerText : 'Allmänna lekar';
+      const harFritext = Boolean(amneEllerText.trim());
 
+      // Skicka aldrig fritexten amneEllerText till Populärt
       const payload = {
         prompt: promptText,
         sida: 'barn-unga',
         verktyg: verktygNamn,
         helgdag: aldersKategoriText,
-        tema: valttTemaHeader,
+        tema: null,
         argang: urlArgang || 'argang1',
+        populart: {
+          alder: aldersKategoriText,
+          soktyp: populartSoktyp,
+          lekTyp: lekTypEtikett,
+          innehallerFritext: harFritext,
+        },
       };
 
       const data = await generateContent(payload, () => {
@@ -448,6 +463,7 @@ För varje lek ska du tydligt ange:
                   <Link
                     key={v.href}
                     href={v.href}
+                    onClick={() => setMobileMenuOpen(false)}
                     className="text-sm font-medium text-[#1a1d1b] py-1 flex items-center justify-between"
                   >
                     <span>{v.name}</span>
@@ -732,6 +748,11 @@ För varje lek ska du tydligt ange:
                     </div>
                     <div className="text-xs sm:text-sm leading-relaxed text-[#2d312e] whitespace-pre-wrap font-sans">
                       {item.svar}
+                    </div>
+                    <div className="mt-4 pt-2.5 border-t border-[#e8e4df]/70">
+                      <p className="text-[11px] leading-relaxed text-[#8c918d]">
+                        AI-genererat arbetsstöd – dubbelkolla alltid bibelreferenser, psalmnummer etc innan du använder texten.
+                      </p>
                     </div>
                   </div>
                 ))}

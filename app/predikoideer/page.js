@@ -990,7 +990,8 @@ function PredikoideerInnehall() {
     { name: 'Populärt', desc: 'Se vad andra utforskar', href: '/populart', icon: TrendingUp, isAi: false },
   ];
 
-const harForvaltFranKyrkoar = useRef(false);
+  const harForvaltFranKyrkoar = useRef(false);
+  const harForvaltArgang = useRef(false);
 
   // --- HÄMTA KYRKOÅRSDATA, FÖRVÄLJ NÄSTKOMMANDE HELGDAG & INNEVARANDE ÅRGÅNG (ENDAST EN GÅNG) ---
   useEffect(() => {
@@ -1009,39 +1010,61 @@ const harForvaltFranKyrkoar = useRef(false);
         .map((del) => del.trim())
         .filter(Boolean);
 
+const tolkaArgangFranKyrkoar = (holiday) => {
+      if (!holiday) return null;
+
+      const targetNum = Number(holiday.targetSeriesNumber ?? holiday.seriesNumber);
+      if (targetNum === 1 || targetNum === 2 || targetNum === 3) {
+        return `argang${targetNum}`;
+      }
+
+      const rawSeries = String(holiday.series || holiday.argang || '').trim();
+      const sifferMatch = rawSeries.match(/\b([1-3])\b/);
+      if (sifferMatch) {
+        return `argang${sifferMatch[1]}`;
+      }
+
+      const upper = rawSeries.toUpperCase();
+      if (/\bIII\b/.test(upper)) return 'argang3';
+      if (/\bII\b/.test(upper)) return 'argang2';
+      if (/\bI\b/.test(upper)) return 'argang1';
+
+      return null;
+    };
+
     fetch('/api/kyrkoaret')
       .then((res) => res.json())
       .then((data) => {
         if (!active || !data?.holiday) return;
         setKyrkoar(data.holiday);
 
-        if (harForvaltFranKyrkoar.current) return;
-        harForvaltFranKyrkoar.current = true;
-
         const urlHelgdag = searchParams.get('helgdag');
         const urlArgang = searchParams.get('argang');
         const giltigaArgangar = ['argang1', 'argang2', 'argang3'];
 
-        if (!urlHelgdag && data.holiday.name) {
-          const apiAlternativ = delaAlternativ(data.holiday.name);
+        if (!harForvaltFranKyrkoar.current) {
+          harForvaltFranKyrkoar.current = true;
 
-          const matchandeHelgdag = allaHelgdagar.find((h) => {
-            const listaAlternativ = delaAlternativ(h.namn);
-            return listaAlternativ.some((l) => apiAlternativ.includes(l));
-          });
+          if (!urlHelgdag && data.holiday.name) {
+            const apiAlternativ = delaAlternativ(data.holiday.name);
 
-          if (matchandeHelgdag) {
-            setValdHelgdagNamn(matchandeHelgdag.namn);
+            const matchandeHelgdag = allaHelgdagar.find((h) => {
+              const listaAlternativ = delaAlternativ(h.namn);
+              return listaAlternativ.some((l) => apiAlternativ.includes(l));
+            });
+
+            if (matchandeHelgdag) {
+              setValdHelgdagNamn(matchandeHelgdag.namn);
+            }
           }
         }
 
-        if (!urlArgang || !giltigaArgangar.includes(urlArgang)) {
-          const num =
-            data.holiday.seriesNumber ||
-            Number(String(data.holiday.series || '').match(/([1-3])/)?.[1]);
-
-          if (num === 1 || num === 2 || num === 3) {
-            setValdArgang(`argang${num}`);
+        const harGiltigUrlArgang = Boolean(urlArgang && giltigaArgangar.includes(urlArgang));
+        if (!harGiltigUrlArgang && !harForvaltArgang.current) {
+          const beraknadArgang = tolkaArgangFranKyrkoar(data.holiday);
+          if (beraknadArgang) {
+            harForvaltArgang.current = true;
+            setValdArgang(beraknadArgang);
           }
         }
       })
@@ -1111,6 +1134,7 @@ const harForvaltFranKyrkoar = useRef(false);
     const urlArgang = searchParams.get('argang');
 
     if (urlArgang && ['argang1', 'argang2', 'argang3'].includes(urlArgang)) {
+      harForvaltArgang.current = true;
       setValdArgang(urlArgang);
     }
 
@@ -1180,9 +1204,36 @@ const harForvaltFranKyrkoar = useRef(false);
   const arKrediterSlut = hasNoCredits(credits, isTester);
   const aiKnapparInaktiverade = laddarAi || (Boolean(user) && arKrediterSlut);
 
-  const hanteraAiAnrop = async (instruktion, etikett, { inkluderaFraga = true } = {}) => {
-    const textAttSkicka = instruktion || aiPrompt;
-    const rubrik = etikett || aiPrompt || 'Egen fråga';
+  const hanteraAiAnrop = async (
+    instruktion,
+    etikett,
+    { inkluderaFraga = true, populartSoktyp = 'Egna tankar' } = {}
+  ) => {
+    const arFritextSokning = !instruktion;
+    const renBibelstalle = valdPredikotext
+      ? String(valdPredikotext).replace(/^(Gammaltestamentlig text|Epistel|Evangelium):\s*/i, '').trim()
+      : '';
+
+    const egenFragaInstruktion = aiPrompt.trim()
+      ? `
+Du är en teologisk pedagog och erfaren predikant i Svenska kyrkan.
+Användaren har skrivit följande egna tankar, anknytningar eller fråga:
+"${aiPrompt.trim()}"
+
+Kontext från kyrkoåret:
+- Helgdag: ${valdHelgdag?.namn || 'Ej angiven'}
+- Tema: ${valdHelgdag?.tema || 'Ej angivet'}
+- Årgång: ${valdArgang || 'argang1'}
+- Vald predikotext (${textTypNamn}): ${valdPredikotext || 'Ej angiven'}
+
+UPPDRAG:
+- Om texten ovan uttrycker egna tankar, associationer eller sådant som predikanten vill knyta an till i sin predikan: ge 3 alternativa utkast till en predikan (UTKAST 1, UTKAST 2, UTKAST 3) som tydligt väver samman dessa tankar och anknytningar med den valda bibeltexten och helgdagens tema. Varje utkast ska ha en kort rubrik, en tydlig bärande tråd, en varm själavårdande ton och en konkret rörelse från text och verklighet till ett bärande budskap.
+- Om användaren i stället ställer en specifik fråga om något annat (t.ex. en sakfråga, ett begrepp eller ett konkret råd utanför ett predikoutkast): svara tydligt, hjälpsamt och teologiskt grundat på just den frågan, med koppling till den valda predikotexten där det är relevant.
+      `.trim()
+      : '';
+
+    const textAttSkicka = instruktion || egenFragaInstruktion;
+    const rubrik = etikett || (aiPrompt.trim() ? 'Egna tankar & utkast' : 'Egen fråga');
 
     if (!textAttSkicka.trim() || laddarAi) return;
 
@@ -1214,6 +1265,12 @@ const harForvaltFranKyrkoar = useRef(false);
         return;
       }
 
+      const kategoriVal = arFritextSokning
+        ? 'Egna tankar'
+        : populartSoktyp === 'Disposition'
+        ? 'Predikodisposition'
+        : populartSoktyp;
+
       const payload = {
         prompt: textAttSkicka,
         helgdag: valdHelgdag?.namn,
@@ -1223,7 +1280,14 @@ const harForvaltFranKyrkoar = useRef(false);
         valdPredikotext: `${textTypNamn}: ${valdPredikotext}`,
         inkluderaFraga,
         sida: 'predikoideer',
-        verktyg: rubrik,
+        verktyg: kategoriVal,
+        populart: {
+          bibelstalle: renBibelstalle || null,
+          soktyp: kategoriVal,
+          helgdag: valdHelgdag?.namn || null,
+          argang: valdArgang || null,
+          innehallerFritext: false,
+        },
       };
 
       const res = await fetch('/api/generate', {
@@ -1493,64 +1557,71 @@ const harForvaltFranKyrkoar = useRef(false);
 
             <div className="text-xs sm:text-sm text-[#575c58] leading-relaxed space-y-3">
               <p>
-                Få nya ingångar, fördjupande perspektiv och konkreta uppslag till söndagens predikan utifrån kyrkoårets texter eller valfria bibelställen.
+                Få nya ingångar, fördjupande perspektiv och konkreta uppslag till söndagens predikan utifrån kyrkoårets texter eller andra bibelställen.
               </p>
               <div className="space-y-2">
                 <p>
                   <span className="font-semibold text-[#2d3732]">Generera disposition:</span> Ger förslag på dispositioner och pedagogiska upplägg för
-                  predikans struktur – från inledning till trygg landning.
+                  predikans struktur – från inledning till trygg landning. Varierande anknytningspunkter till vardagen.
                 </p>
                 <p>
                   <span className="font-semibold text-[#2d3732]">Predikobilder &amp; liknelser:</span> Genererar nyskapande metaforer, vardagsnära liknelser
                   och illustrationer från natur, kultur och tradition som hjälper till att göra teologin levande.
                 </p>
                 <p>
-                  <span className="font-semibold text-[#2d3732]">Psalmförslag:</span> Ger tematiskt passande psalmer ur Den svenska psalmboken för mässans
-                  och gudstjänstens olika delar. (Tänk på att psalmval ska ske i samråd med tjänstgörande kyrkomusiker.)
+                  <span className="font-semibold text-[#2d3732]">Psalmförslag:</span> Ger tematiskt passande psalmer ur Den svenska psalmboken för 
+                  gudstjänstens olika delar. (Tänk på att psalmval ska ske i samråd med tjänstgörande kyrkomusiker.)
+                </p>
+                <p>
+                  <span className="font-semibold text-[#2d3732]">Skapa utkast / fråga AI-assistenten:</span> Skriv in dina egna tankar som du vill väva in i en predikan,
+                  en inledning till ett tal el dyl.
+                  T ex "Ge mig några förslag till en andakt där temat i Joel Halldorfs senaste bok knyts samman med veckans tema", eller "Hur kan jag få dagens
+                  budskap att på något sätt verka befriande för en tonårsförälder som oroar sig för sitt barn". Tankarna vävs samman med den valda texten/temat
+                  om du inte anger något annat.
                 </p>
               </div>
             </div>
 
-            {/* TUNN SIDFOT FÖR KYRKOÅRET */}
-            {kyrkoar && (
-              <div className="mt-5 pt-4 border-t border-[#e8e4df]/80 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs text-[#575c58]">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-[#8c918d] shrink-0">
-                    {kyrkoar.isToday ? 'Idag:' : 'Nästa helgdag:'}
-                  </span>
-                  <span className="font-semibold text-[#1a1d1b] truncate">
-                    {kyrkoar.name}
-                  </span>
-                  <span
-                    className={`w-2.5 h-2.5 rounded-full shrink-0 ${kyrkoar.color.dot}`}
-                    title={
-                      kyrkoar.isToday
-                        ? `Liturgisk färg: ${kyrkoar.color.label}`
-                        : `Aktuell liturgisk färg i veckan (från ${kyrkoar.colorSourceName}): ${kyrkoar.color.label}`
-                    }
-                  />
-                  <span className="text-[#8c918d] shrink-0">
-                    ({new Date(kyrkoar.date).toLocaleDateString('sv-SE', {
-                      day: 'numeric',
-                      month: 'short',
-                    })})
-                  </span>
-                </div>
+                {/* TUNN SIDFOT FÖR KYRKOÅRET */}
+              {kyrkoar && (
+                <div className="mt-5 pt-4 border-t border-[#e8e4df]/80 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs text-[#575c58]">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-[#8c918d] shrink-0">
+                      {kyrkoar.isToday ? 'Idag:' : 'Nästa helgdag:'}
+                    </span>
+                    <span className="font-semibold text-[#1a1d1b] truncate">
+                      {kyrkoar.name}
+                    </span>
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${(kyrkoar.targetColor || kyrkoar.color).dot}`}
+                      title={
+                        kyrkoar.isToday
+                          ? `Liturgisk färg: ${kyrkoar.color.label}`
+                          : `Liturgisk färg för ${kyrkoar.name}: ${(kyrkoar.targetColor || kyrkoar.color).label}`
+                      }
+                    />
+                    <span className="text-[#8c918d] shrink-0">
+                      ({new Date(kyrkoar.date).toLocaleDateString('sv-SE', {
+                        day: 'numeric',
+                        month: 'short',
+                      })})
+                    </span>
+                  </div>
 
-                <div className="flex items-center gap-2 text-[11px] text-[#575c58] shrink-0">
-                  <span>
-                    {kyrkoar.isToday ? 'Färg:' : 'Veckans färg:'}{' '}
-                    <strong className="font-medium text-[#1a1d1b]">{kyrkoar.color.label}</strong>
-                  </span>
-                  {kyrkoar.series && (
-                    <>
-                      <span className="text-[#d6d1ca]">•</span>
-                      <span>{kyrkoar.series}</span>
-                    </>
-                  )}
+                  <div className="flex items-center gap-2 text-[11px] text-[#575c58] shrink-0">
+                    <span>
+                      {kyrkoar.isToday ? 'Färg:' : 'Innevarande veckas färg:'}{' '}
+                      <strong className="font-medium text-[#1a1d1b]">{kyrkoar.color.label}</strong>
+                    </span>
+                    {kyrkoar.series && (
+                      <>
+                        <span className="text-[#d6d1ca]">•</span>
+                        <span>{kyrkoar.series}</span>
+                      </>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
@@ -1747,9 +1818,9 @@ const harForvaltFranKyrkoar = useRef(false);
                   </strong>
                 </p>
 
-                {user && arKrediterSlut && (
+                {!authLoading && user && !isTester && credits !== null && arKrediterSlut && (
                   <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                    Du har <strong className="font-bold">0 krediter</strong> kvar. Du kan inte göra fler AI-anrop förrän du har fått eller köpt fler krediter.
+                    Du har 0 krediter kvar. Fyll på krediter för att ta fram fler förslag.
                   </div>
                 )}
 
@@ -1758,26 +1829,25 @@ const harForvaltFranKyrkoar = useRef(false);
                     {aiFelMeddelande}
                   </div>
                 )}
-
-                <div className="space-y-3 mb-5">
+<div className="space-y-3 mb-5">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <button
                       type="button"
                       onClick={() =>
                         hanteraAiAnrop(
                           `
-                      Du är en mycket god retoriker och teologisk pedagog som vet hur man bygger upp ett tal för att både fånga åhörarna och få fram 
+                      Du är en mycket god retoriker och teologisk pedagog som vet hur man bygger upp ett tal för att både fånga åhörarna och få fram
                       kärnan i budskapet.
 
-                      Ge 4 olika förslag på disposition för predikan. Håll genomgående en varm och själavårdande ton i alla förslag, med insikten om att 
-                      det i kyrkbänken sitter människor som kämpar med ångest, ensamhet, sorg eller svårigheter i relationer och vardag, medan andra bär på 
-                      tacksamhet och är nöjda med livet. Åtminstone ett förslag ska ge ett tydligt svar på frågan "Vad spelar dagens budskap för roll i mitt liv?", 
+                      Ge 4 olika förslag på disposition för predikan. Håll genomgående en varm och själavårdande ton i alla förslag, med insikten om att
+                      det i kyrkbänken sitter människor som kämpar med ångest, ensamhet, sorg eller svårigheter i relationer och vardag, medan andra bär på
+                      tacksamhet och är nöjda med livet. Åtminstone ett förslag ska ge ett tydligt svar på frågan "Vad spelar dagens budskap för roll i mitt liv?",
                       men utan att ställa frågan rakt ut. Väva gärna in allmänna paralleller till samtiden, nyheter eller omvärlden där det passar.
 
                       FÖRDELNING AV UPPLÄGG:
 1. Modell 1 & 2 (Text- och versförankrade): Två förslag som är förankrade i bibeltexten, dess teologiska kärna eller kretsar kring en särskild nyckelmening i texten.
 2. Modell 3 (Helgdagens tema): Ett förslag som utgår helt från dagens tema snarare än textens enskilda verser. Detta förslag ska innehålla konkreta exempel ur verkligheten, visa hur man kan leva som kristen idag och vara djupt inkännande för människors liv i vår samtid.
-3. Modell 4 (Pedagogisk, narrativ eller induktiv): Ett förslag med en tydlig berättande eller induktiv linje som utgår från människans vardag och tar församlingen med på en upptäcktsresa från anslag till landning.
+3. Modell 4 (Från vardag till evangelium, berättande): Ett förslag med en tydlig berättande linje som utgår från människans vardag och tar församlingen med på en upptäcktsresa från anslag till landning.
 
                       STRUKTUR PER DISPOSITION:
 - MODELLENS NAMN OCH KARAKTÄR
@@ -1785,7 +1855,8 @@ const harForvaltFranKyrkoar = useRef(false);
 - HUVUDDEL / RÖRELSE (2–3 tydliga steg med köranvisningar för vad predikanten gör)
 - AVSLUTNING / LANDNING (Hur predikan knyts ihop)
                       `.trim(),
-                          'Disposition'
+                          'Disposition',
+                          { populartSoktyp: 'Disposition' }
                         )
                       }
                       disabled={aiKnapparInaktiverade}
@@ -1799,10 +1870,10 @@ const harForvaltFranKyrkoar = useRef(false);
                       onClick={() =>
                         hanteraAiAnrop(
                           `
-                      Ge 4 varierade och tankeväckande predikobilder, metaforer eller liknelser baserade på dagens text och tema. 
-                      Håll genomgående en varm och själavårdande ton i alla förslag, med insikten om att det i kyrkbänken sitter människor 
-                      som kämpar med ångest, ensamhet, sorg eller svårigheter i relationer och vardag, medan andra bär på tacksamhet och är nöjda med livet. 
-                      Bilderna ska hjälpa församlingen att förstå vad dagens budskap spelar för roll i deras faktiska liv. Väv gärna in konkreta paralleller 
+                      Ge 4 varierade och tankeväckande predikobilder, metaforer eller liknelser baserade på dagens text och tema.
+                      Håll genomgående en varm och själavårdande ton i alla förslag, med insikten om att det i kyrkbänken sitter människor
+                      som kämpar med ångest, ensamhet, sorg eller svårigheter i relationer och vardag, medan andra bär på tacksamhet och är nöjda med livet.
+                      Bilderna ska hjälpa församlingen att förstå vad dagens budskap spelar för roll i deras faktiska liv. Väv gärna in konkreta paralleller
                       till samtiden, kulturen, nyheter eller vår tids omvärld där det passar.
 
                       FÖRDELNING AV BILDER OCH MÖJLIGA MÖNSTERSKAPANDE INGÅNGAR:
@@ -1816,7 +1887,8 @@ const harForvaltFranKyrkoar = useRef(false);
 - TEOLOGISK OCH SJÄLAVÅRDANDE BÄRIGHET (Vad bilden förklarar i temat/texten och hur den möter människors liv)
 - PREDIKOTIPS (Hur bilden kan introduceras och vävas in i predikan)
                       `.trim(),
-                          'Predikobilder & liknelser'
+                          'Predikobilder & liknelser',
+                          { populartSoktyp: 'Liknelser' }
                         )
                       }
                       disabled={aiKnapparInaktiverade}
@@ -1831,29 +1903,15 @@ const harForvaltFranKyrkoar = useRef(false);
                     onClick={() =>
                       hanteraAiAnrop(
                         `
-                    Du är en teologiskt och kyrkomusikaliskt kunnig assistent med god kännedom om Den svenska psalmboken (med tillägg).
-                    Ge mig 5 välvalda psalmförslag som passar för gudstjänsten.
+                    Ge 5 välvalda psalmförslag för gudstjänsten utifrån:
+                    Helgdag: ${valdHelgdag?.namn || 'Ej angiven'}
+                    Tema: ${valdHelgdag?.tema || 'Ej angivet'}
+                    Predikotext (${textTypNamn}): ${valdPredikotext}
 
-                    **Kontext:**
-- **Helgdag:** ${valdHelgdag?.namn || 'Ej angiven'}
-- **Tema:** "${valdHelgdag?.tema || 'Ej angivet'}"
-- **Predikotext (${textTypNamn}):** ${valdPredikotext}
-
-                    **Krav på psalmförslagen:**
-1. **Precision:** Ange exakt psalm nummer och korrekt titel ur Den svenska psalmboken (eller PSALMER i 2000-talet / tillägg).
-2. **Funktion i gudstjänsten:** Ge en varierad blandning som täcker olika delar av mässan/gudstjänsten (t.ex. ingång, psalm före evangeliet, nattvard, utgång/avslutning).
-3. **Konkret motivering:** Ge en kort teologisk/tematisk motivering till varför psalmen passar just denna helgdag och predikotext. Lyft gärna fram om någon specifik vers är extra bärande.
-
-                    **Struktur per psalm:**
-- **Psalmnummer & Titel** (T.ex. "Psalmer 201: En vänlig grönskas rika dräkt")
-- **Gudstjänstled / Plats** (T.ex. "Ingångspsalm" eller "Gradualpsalm")
-- **Motivering & Versförslag** (Kort teologisk koppling till dagens tema och text)
-
-                    FORMATERING:
-- Skriv i helt ren klartext utan stjärnor (* eller **), brädgårdar (#) eller understreck (_).
-- Använd dubbla radbrytningar mellan stycken.
+                    Lyft gärna fram om någon specifik vers är extra bärande och ge en varierad fördelning över gudstjänstens olika led.
                     `.trim(),
-                        'Psalmförslag'
+                        'Psalmförslag',
+                        { populartSoktyp: 'Psalmförslag' }
                       )
                     }
                     disabled={aiKnapparInaktiverade}
@@ -1864,20 +1922,25 @@ const harForvaltFranKyrkoar = useRef(false);
                 </div>
 
                 <div>
-                  <input
-                    type="text"
+                  <textarea
+                    rows={3}
                     value={aiPrompt}
                     onChange={(e) => setAiPrompt(e.target.value)}
-                    placeholder="Eller skriv en egen fråga till AI-assistenten..."
-                    className="w-full px-4 py-3 rounded-xl border border-[#e8e4df] bg-[#faf8f5] text-xs text-[#1a1d1b] placeholder:text-[#a09a90] focus:outline-none focus:border-[#2d3732] mb-3"
+                    placeholder="Eller skriv in dina egna tankar, sådant du vill knyta an till i din predikan. (Detta kombineras med vald bibeltext)."
+                    className="w-full px-4 py-3 rounded-xl border border-[#e8e4df] bg-[#faf8f5] text-xs text-[#1a1d1b] placeholder:text-[#a09a90] focus:outline-none focus:border-[#2d3732] mb-3 leading-relaxed resize-y"
                   />
                   <button
                     type="button"
-                    onClick={() => hanteraAiAnrop(null, null, { inkluderaFraga: false })}
+                    onClick={() =>
+                      hanteraAiAnrop(null, null, {
+                        inkluderaFraga: false,
+                        populartSoktyp: 'Egna tankar',
+                      })
+                    }
                     disabled={aiKnapparInaktiverade}
                     className="w-full py-3 bg-[#2d3732] hover:bg-[#1f2723] text-white rounded-xl text-xs font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm cursor-pointer"
                   >
-                    {laddarAi ? 'Genererar förslag...' : 'Fråga AI-assistenten'}
+                    {laddarAi ? 'Genererar förslag...' : 'Skapa utkast / fråga AI-assistenten'}
                   </button>
                 </div>
               </div>
@@ -1921,6 +1984,11 @@ const harForvaltFranKyrkoar = useRef(false);
                     </div>
                     <div className="text-xs sm:text-sm leading-relaxed text-[#2d312e] whitespace-pre-wrap font-sans">
                       {item.svar}
+                    </div>
+                    <div className="mt-4 pt-2.5 border-t border-[#e8e4df]/70">
+                      <p className="text-[11px] leading-relaxed text-[#8c918d]">
+                        AI-genererat arbetsstöd – dubbelkolla alltid bibelreferenser, psalmnummer och årtal.
+                      </p>
                     </div>
                   </div>
                 ))}

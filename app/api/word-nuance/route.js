@@ -297,6 +297,20 @@ export async function POST(req) {
       );
     }
 
+    // 3. Uppdatera tidpunkt för senaste lyckade AI-anrop på användarens profil
+    try {
+      const { error: lastCallError } = await serviceDb
+        .from('profiles')
+        .update({ last_ai_call_at: new Date().toISOString() })
+        .eq('id', userId);
+
+      if (lastCallError) {
+        console.error('Kunde inte uppdatera last_ai_call_at i /api/word-nuance:', lastCallError);
+      }
+    } catch (lastCallErr) {
+      console.error('Oväntat fel vid uppdatering av last_ai_call_at i /api/word-nuance:', lastCallErr);
+    }
+
     return NextResponse.json({
       explanation,
       remainingCredits,

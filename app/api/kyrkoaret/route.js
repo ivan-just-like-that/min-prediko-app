@@ -77,30 +77,32 @@ function buildChurchYear(adventYear) {
 
   const byDate = new Map();
 
-  const setDay = (date, name, colorKey, { overwrite = true } = {}) => {
+  const setDay = (date, name, colorKey, { overwrite = true, periodColorKey = null } = {}) => {
     const iso = toIsoDate(date);
     if (!overwrite && byDate.has(iso)) return;
+    const resolvedPeriodKey = periodColorKey || colorKey;
     byDate.set(iso, {
       date: iso,
       ts: date.getTime(),
       name,
       color: LITURGICAL_COLORS[colorKey] || LITURGICAL_COLORS.grön,
+      periodColor: LITURGICAL_COLORS[resolvedPeriodKey] || LITURGICAL_COLORS.grön,
       series,
       seriesNumber,
     });
   };
 
-  // 1. Adventstiden
-  setDay(advent1, `${ordinalSv(1)} söndagen i advent`, 'vit');
-  setDay(addDays(advent1, 7), `${ordinalSv(2)} söndagen i advent`, 'violett');
-  setDay(addDays(advent1, 14), `${ordinalSv(3)} söndagen i advent`, 'violett');
-  setDay(addDays(advent1, 21), `${ordinalSv(4)} söndagen i advent`, 'violett');
+  // 1. Adventstiden (1:a advent är vit högtidsdag, men periodens färg i advent är violett)
+  setDay(advent1, `${ordinalSv(1)} söndagen i advent`, 'vit', { periodColorKey: 'violett' });
+  setDay(addDays(advent1, 7), `${ordinalSv(2)} söndagen i advent`, 'violett', { periodColorKey: 'violett' });
+  setDay(addDays(advent1, 14), `${ordinalSv(3)} söndagen i advent`, 'rosa', { periodColorKey: 'violett' });
+  setDay(addDays(advent1, 21), `${ordinalSv(4)} söndagen i advent`, 'violett', { periodColorKey: 'violett' });
 
-  // 2. Jul & Nyår
-  setDay(makeDate(adventYear, 12, 25), 'Juldagen', 'vit');
-  setDay(makeDate(adventYear, 12, 26), 'Annandag jul / Den Helige Stefanos dag', 'röd');
-  setDay(makeDate(nextYear, 1, 1), 'Nyårsdagen', 'vit');
-  setDay(makeDate(nextYear, 1, 6), 'Trettondedag jul', 'vit');
+  // 2. Jul & Nyår (jultiden är vit; Annandag jul är röd men veckan fortsätter i jultidens vita färg)
+  setDay(makeDate(adventYear, 12, 25), 'Juldagen', 'vit', { periodColorKey: 'vit' });
+  setDay(makeDate(adventYear, 12, 26), 'Annandag jul / Den Helige Stefanos dag', 'röd', { periodColorKey: 'vit' });
+  setDay(makeDate(nextYear, 1, 1), 'Nyårsdagen', 'vit', { periodColorKey: 'vit' });
+  setDay(makeDate(nextYear, 1, 6), 'Trettondedag jul', 'vit', { periodColorKey: 'vit' });
 
   // 3. Söndagar mellan advent, jul, nyår och trettondedag fram till Septuagesima
   const septuagesima = addDays(easter, -63);
@@ -114,68 +116,72 @@ function buildChurchYear(adventYear) {
     const iso = toIsoDate(cursor);
     if (!byDate.has(iso)) {
       if (cursor.getTime() < newYearDay.getTime()) {
-        setDay(cursor, 'Söndagen e. jul', 'vit', { overwrite: false });
+        setDay(cursor, 'Söndagen e. jul', 'vit', { overwrite: false, periodColorKey: 'vit' });
       } else if (cursor.getTime() < epiphanyDay.getTime()) {
-        setDay(cursor, 'Söndagen e. nyår', 'vit', { overwrite: false });
+        setDay(cursor, 'Söndagen e. nyår', 'vit', { overwrite: false, periodColorKey: 'vit' });
       } else {
         afterEpiphanyCount += 1;
         setDay(
           cursor,
           `${ordinalSv(afterEpiphanyCount)} söndagen e. trettondedagen`,
           afterEpiphanyCount === 1 ? 'vit' : 'grön',
-          { overwrite: false }
+          { overwrite: false, periodColorKey: 'grön' }
         );
       }
     }
     cursor = addDays(cursor, 7);
   }
 
-  // Kyndelsmässodagen (söndagen 2 feb – 8 feb)
+  // Kyndelsmässodagen (söndagen 2 feb – 8 feb; vit högtidsdag i grön period)
   const feb2 = makeDate(nextYear, 2, 2);
   const candlemasOffset = (7 - feb2.getUTCDay()) % 7;
   const candlemasDate = addDays(feb2, candlemasOffset);
   if (candlemasDate.getTime() < septuagesima.getTime()) {
-    setDay(candlemasDate, 'Kyndelsmässodagen eller Jungfru Marie Kyrkogångsdag', 'vit');
+    setDay(candlemasDate, 'Kyndelsmässodagen eller Jungfru Marie Kyrkogångsdag', 'vit', {
+      periodColorKey: 'grön',
+    });
   }
 
   // 4. Förfastan, Askonsdagen & Fastan
-  setDay(septuagesima, 'Septuagesima', 'grön');
-  setDay(addDays(easter, -56), 'Sexagesima', 'grön');
-  setDay(addDays(easter, -49), 'Fastlagssöndagen', 'grön');
-  setDay(addDays(easter, -46), 'Askonsdagen', 'violett');
-  setDay(addDays(easter, -42), `${ordinalSv(1)} söndagen i fastan`, 'violett');
-  setDay(addDays(easter, -35), `${ordinalSv(2)} söndagen i fastan`, 'violett');
-  setDay(addDays(easter, -28), `${ordinalSv(3)} söndagen i fastan`, 'violett');
-  setDay(addDays(easter, -21), 'Midfastosöndagen', 'violett');
-  setDay(addDays(easter, -14), `${ordinalSv(5)} söndagen i fastan`, 'violett');
-  setDay(addDays(easter, -7), 'Palmsöndagen', 'violett');
+  setDay(septuagesima, 'Septuagesima', 'grön', { periodColorKey: 'grön' });
+  setDay(addDays(easter, -56), 'Sexagesima', 'grön', { periodColorKey: 'grön' });
+  setDay(addDays(easter, -49), 'Fastlagssöndagen', 'grön', { periodColorKey: 'grön' });
+  setDay(addDays(easter, -46), 'Askonsdagen', 'violett', { periodColorKey: 'violett' });
+  setDay(addDays(easter, -42), `${ordinalSv(1)} söndagen i fastan`, 'violett', { periodColorKey: 'violett' });
+  setDay(addDays(easter, -35), `${ordinalSv(2)} söndagen i fastan`, 'violett', { periodColorKey: 'violett' });
+  setDay(addDays(easter, -28), `${ordinalSv(3)} söndagen i fastan`, 'violett', { periodColorKey: 'violett' });
+  setDay(addDays(easter, -21), 'Midfastosöndagen', 'violett', { periodColorKey: 'violett' });
+  setDay(addDays(easter, -14), `${ordinalSv(5)} söndagen i fastan`, 'violett', { periodColorKey: 'violett' });
+  setDay(addDays(easter, -7), 'Palmsöndagen', 'violett', { periodColorKey: 'violett' });
 
-  // Jungfru Marie bebådelsedag (söndagen 22 mar – 28 mar om den inte sammanfaller med påskdagen)
+  // Jungfru Marie bebådelsedag (söndagen 22 mar – 28 mar; vit högtidsdag under fastan)
   const mar22 = makeDate(nextYear, 3, 22);
   const annunciationOffset = (7 - mar22.getUTCDay()) % 7;
   const annunciationDate = addDays(mar22, annunciationOffset);
   if (toIsoDate(annunciationDate) !== toIsoDate(easter)) {
-    setDay(annunciationDate, 'Jungfru Marie bebådelsedag', 'vit');
+    setDay(annunciationDate, 'Jungfru Marie bebådelsedag', 'vit', { periodColorKey: 'violett' });
   }
 
   // 5. Stilla veckan & Påsktiden
-  setDay(addDays(easter, -3), 'Skärtorsdagen', 'vit');
-  setDay(addDays(easter, -2), 'Långfredagen', 'violett');
-  setDay(easter, 'Påskdagen', 'vit');
-  setDay(addDays(easter, 1), 'Annandag påsk', 'vit');
-  setDay(addDays(easter, 7), `${ordinalSv(2)} söndagen i påsktiden`, 'vit');
-  setDay(addDays(easter, 14), `${ordinalSv(3)} söndagen i påsktiden`, 'vit');
-  setDay(addDays(easter, 21), `${ordinalSv(4)} söndagen i påsktiden`, 'vit');
-  setDay(addDays(easter, 28), `${ordinalSv(5)} söndagen i påsktiden`, 'vit');
-  setDay(addDays(easter, 35), 'Bönsöndagen', 'vit');
-  setDay(addDays(easter, 39), 'Kristi himmelsfärds dag', 'vit');
-  setDay(addDays(easter, 42), 'Söndagen före pingst', 'vit');
+  setDay(addDays(easter, -3), 'Skärtorsdagen', 'vit', { periodColorKey: 'violett' });
+  setDay(addDays(easter, -2), 'Långfredagen', 'violett', { periodColorKey: 'violett' });
+  setDay(easter, 'Påskdagen', 'vit', { periodColorKey: 'vit' });
+  setDay(addDays(easter, 1), 'Annandag påsk', 'vit', { periodColorKey: 'vit' });
+  setDay(addDays(easter, 7), `${ordinalSv(2)} söndagen i påsktiden`, 'vit', { periodColorKey: 'vit' });
+  setDay(addDays(easter, 14), `${ordinalSv(3)} söndagen i påsktiden`, 'vit', { periodColorKey: 'vit' });
+  setDay(addDays(easter, 21), `${ordinalSv(4)} söndagen i påsktiden`, 'vit', { periodColorKey: 'vit' });
+  setDay(addDays(easter, 28), `${ordinalSv(5)} söndagen i påsktiden`, 'vit', { periodColorKey: 'vit' });
+  setDay(addDays(easter, 35), 'Bönsöndagen', 'vit', { periodColorKey: 'vit' });
+  setDay(addDays(easter, 39), 'Kristi himmelsfärds dag', 'vit', { periodColorKey: 'vit' });
+  setDay(addDays(easter, 42), 'Söndagen före pingst', 'vit', { periodColorKey: 'vit' });
 
-// 6. Pingst & Trefaldighetstiden
+  // 6. Pingst & Trefaldighetstiden
   const pentecost = addDays(easter, 49);
-  setDay(pentecost, 'Pingstdagen', 'röd');
-  setDay(addDays(pentecost, 1), 'Annandag pingst', 'röd');
-  setDay(addDays(pentecost, 7), 'Heliga trefaldighets dag eller Missionsdagen', 'vit');
+  setDay(pentecost, 'Pingstdagen', 'röd', { periodColorKey: 'röd' });
+  setDay(addDays(pentecost, 1), 'Annandag pingst', 'röd', { periodColorKey: 'röd' });
+  setDay(addDays(pentecost, 7), 'Heliga trefaldighets dag eller Missionsdagen', 'vit', {
+    periodColorKey: 'grön',
+  });
 
   const domssondagen = addDays(nextAdvent1, -7);
   const firstTrinity = addDays(pentecost, 14);
@@ -187,73 +193,91 @@ function buildChurchYear(adventYear) {
   while (trinCursor.getTime() < domssondagen.getTime()) {
     setDay(trinCursor, `${ordinalSv(trinNumber)} söndagen e. trefaldighet`, 'grön', {
       overwrite: true,
+      periodColorKey: 'grön',
     });
     trinNumber += 1;
     trinCursor = addDays(trinCursor, 7);
   }
 
-  // Särskilda dagar som infaller under trefaldighetstiden/hösten (skriver över grundnumret på det datumet)
-  // 5:e söndagen e. trefaldighet i din lista är Apostladagen
+  // Särskilda dagar som infaller under trefaldighetstiden/hösten (vit högtidsdag i grön period)
   const fifthTrinity = addDays(firstTrinity, 4 * 7);
   if (fifthTrinity.getTime() < domssondagen.getTime()) {
-    setDay(fifthTrinity, 'Apostladagen', 'vit', { overwrite: true });
+    setDay(fifthTrinity, 'Apostladagen', 'vit', { overwrite: true, periodColorKey: 'grön' });
   }
 
-  // Kristi förklarings dag (7:e söndagen e. trefaldighet)
   const transfiguration = addDays(firstTrinity, 6 * 7);
   if (transfiguration.getTime() < domssondagen.getTime()) {
-    setDay(transfiguration, 'Kristi förklarings dag', 'vit', { overwrite: true });
+    setDay(transfiguration, 'Kristi förklarings dag', 'vit', {
+      overwrite: true,
+      periodColorKey: 'grön',
+    });
   }
 
-  // Midsommardagen (söndagen 20 jun – 26 jun) & Den helige Johannes döp. dag (söndagen efter)
+  // Midsommardagen & Den helige Johannes döp. dag (vita högtidsdagar i grön period)
   const jun20 = makeDate(nextYear, 6, 20);
   const midsummerOffset = (7 - jun20.getUTCDay()) % 7;
   const midsummerDate = addDays(jun20, midsummerOffset);
   if (midsummerDate.getTime() >= firstTrinity.getTime() && midsummerDate.getTime() < domssondagen.getTime()) {
-    setDay(midsummerDate, 'Midsommardagen', 'vit', { overwrite: true });
+    setDay(midsummerDate, 'Midsommardagen', 'vit', { overwrite: true, periodColorKey: 'grön' });
     const johannesBaptistDate = addDays(midsummerDate, 7);
     if (johannesBaptistDate.getTime() < domssondagen.getTime()) {
-      setDay(johannesBaptistDate, 'Den helige Johannes döp. dag', 'vit', { overwrite: true });
+      setDay(johannesBaptistDate, 'Den helige Johannes döp. dag', 'vit', {
+        overwrite: true,
+        periodColorKey: 'grön',
+      });
     }
   }
 
-  // Den helige Mikaels dag (söndagen 29 sep – 5 okt) & Tacksägelsedagen (söndagen efter)
+  // Den helige Mikaels dag & Tacksägelsedagen
   const sep29 = makeDate(nextYear, 9, 29);
   const mikaelOffset = (7 - sep29.getUTCDay()) % 7;
   const mikaelDate = addDays(sep29, mikaelOffset);
   if (mikaelDate.getTime() < domssondagen.getTime()) {
-    setDay(mikaelDate, 'Den helige Mikaels dag', 'vit', { overwrite: true });
+    setDay(mikaelDate, 'Den helige Mikaels dag', 'vit', {
+      overwrite: true,
+      periodColorKey: 'grön',
+    });
   }
 
   const thanksgivingDate = addDays(mikaelDate, 7);
   if (thanksgivingDate.getTime() < domssondagen.getTime()) {
-    setDay(thanksgivingDate, 'Tacksägelsedagen', 'grön', { overwrite: true });
+    setDay(thanksgivingDate, 'Tacksägelsedagen', 'grön', {
+      overwrite: true,
+      periodColorKey: 'grön',
+    });
   }
 
-  // Alla helgons dag (lördagen 31 okt – 6 nov) & Söndagen e. Alla helgons dag eller Alla själars dag
+  // Alla helgons dag & Söndagen e. Alla helgons dag (allhelgonatiden är vit fram till nästa söndag)
   const oct31 = makeDate(nextYear, 10, 31);
   const allSaintsOffset = (6 - oct31.getUTCDay() + 7) % 7;
   const allSaintsSat = addDays(oct31, allSaintsOffset);
-  setDay(allSaintsSat, 'Alla helgons dag', 'vit', { overwrite: true });
+  setDay(allSaintsSat, 'Alla helgons dag', 'vit', { overwrite: true, periodColorKey: 'vit' });
 
   const allSaintsSun = addDays(allSaintsSat, 1);
   if (allSaintsSun.getTime() < domssondagen.getTime()) {
     setDay(allSaintsSun, 'Söndagen e. Alla helgons dag eller Alla själars dag', 'vit', {
       overwrite: true,
+      periodColorKey: 'grön',
     });
   }
 
-  // Söndagen före domssöndagen (när det finns en ledig söndag direkt före domssöndagen)
+  // Söndagen före domssöndagen
   const beforeDom = addDays(domssondagen, -7);
   if (
     beforeDom.getTime() > allSaintsSun.getTime() &&
     beforeDom.getTime() > thanksgivingDate.getTime()
   ) {
-    setDay(beforeDom, 'Söndagen före domssöndagen', 'grön', { overwrite: true });
+    setDay(beforeDom, 'Söndagen före domssöndagen', 'grön', {
+      overwrite: true,
+      periodColorKey: 'grön',
+    });
   }
 
-  // Domssöndagen (söndagen närmast före 1:a advent)
-  setDay(domssondagen, 'Domssöndagen / Kristus konungens dag', 'vit', { overwrite: true });
+  // Domssöndagen (vit högtidsdag i slutet av kyrkoåret; veckan efter är grön fram till 1:a advent)
+  setDay(domssondagen, 'Domssöndagen / Kristus konungens dag', 'vit', {
+    overwrite: true,
+    periodColorKey: 'grön',
+  });
 
   return Array.from(byDate.values()).sort((a, b) => a.ts - b.ts);
 }
@@ -297,17 +321,24 @@ export async function GET() {
   const target = nextHoliday || currentPeriodHoliday;
   const isToday = target.date === stockholmStr;
   const activeColorSource = isToday ? target : currentPeriodHoliday || target;
+  const activeColor = isToday
+    ? target.color
+    : currentPeriodHoliday?.periodColor || currentPeriodHoliday?.color || target.color;
   const activeSeriesSource = currentPeriodHoliday || target;
 
   return NextResponse.json({
     holiday: {
       name: target.name,
+      currentHolidayName: activeColorSource.name,
       date: target.date,
       isToday,
-      color: activeColorSource.color,
+      color: activeColor,
+      targetColor: target.color,
       colorSourceName: activeColorSource.name,
       series: activeSeriesSource.series,
       seriesNumber: activeSeriesSource.seriesNumber,
+      currentSeriesNumber: activeSeriesSource.seriesNumber,
+      targetSeriesNumber: target.seriesNumber,
     },
   });
 }
