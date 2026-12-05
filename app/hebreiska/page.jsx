@@ -354,11 +354,12 @@ function parseHebrewGrammar(code) {
 }
 
 // ---------------------------------------------------------
-// LÖPANDE VERSÖVERSÄTTNING
+// LÖPANDE VERSÖVERSÄTTNING (1917 & BSB)
 // ---------------------------------------------------------
 function RunningVerseTranslation({ book, chapter, verse, lang = 'sv', hasVerseZero = false }) {
   const [runningText, setRunningText] = useState('');
   const [loading, setLoading] = useState(true);
+  const activeLang = lang === 'en' ? 'en' : 'sv';
 
   useEffect(() => {
     let isCancelled = false;
@@ -416,7 +417,7 @@ function RunningVerseTranslation({ book, chapter, verse, lang = 'sv', hasVerseZe
         const apiBookName = translationBookMap[cleanBook] || cleanBook;
 
         const res = await fetch(
-          `/api/verse-translation?book=${encodeURIComponent(apiBookName)}&chapter=${chapter}&verse=${verse}&lang=${lang}&hasVerseZero=${hasVerseZero}`
+          `/api/verse-translation?book=${encodeURIComponent(apiBookName)}&chapter=${chapter}&verse=${verse}&lang=${activeLang}&hasVerseZero=${hasVerseZero}`
         );
         const data = await res.json();
         if (!isCancelled) {
@@ -435,7 +436,7 @@ function RunningVerseTranslation({ book, chapter, verse, lang = 'sv', hasVerseZe
     return () => {
       isCancelled = true;
     };
-  }, [book, chapter, verse, lang, hasVerseZero]);
+  }, [book, chapter, verse, activeLang, hasVerseZero]);
 
   if (loading) {
     return <p className="text-xs text-slate-400 italic mt-3 animate-pulse">Laddar löpande översättning...</p>;
@@ -445,20 +446,24 @@ function RunningVerseTranslation({ book, chapter, verse, lang = 'sv', hasVerseZe
 
   const labelMap = {
     sv: '1917 års kyrkobibel',
-    en: 'English Standard Version (ESV)',
-    es: 'Reina-Valera 1960',
+    en: 'Berean Standard Bible (BSB)',
   };
 
   return (
     <div className="mt-4 pt-3 border-t border-[#e8e4df]">
       <div className="flex items-center gap-2 mb-1">
         <span className="text-[10px] uppercase tracking-wider font-semibold text-[#8c918d]">
-          {labelMap[lang]}
+          {labelMap[activeLang]}
         </span>
       </div>
       <p className="text-sm text-[#2d312e] italic leading-relaxed pl-3 border-l-2 border-[#2d3732]">
         &quot;{runningText}&quot;
       </p>
+      {activeLang === 'en' && (
+        <p className="text-[11px] text-[#8c918d] mt-1.5 pl-3">
+          Not: BSB har en konservativ/evangelikal översättningstradition men bygger på modern textkritik och är i public domain.
+        </p>
+      )}
     </div>
   );
 }
@@ -780,7 +785,7 @@ function HebrewAnalysContent() {
     }
   };
 
- // Hämtar lexikonpost från strongs_lexicon för valt Strongs-nummer (med normaliserad kod + 4-siffrig form + grundkod)
+  // Hämtar lexikonpost från strongs_lexicon för valt Strongs-nummer (med normaliserad kod + 4-siffrig form + grundkod)
   useEffect(() => {
     if (!selectedWord || !selectedWord.strongs) {
       setLexiconEntry(null);
@@ -959,18 +964,7 @@ function HebrewAnalysContent() {
               : 'text-[#8c918d]'
           }`}
         >
-          ESV
-        </button>
-        <button
-          type="button"
-          onClick={() => setRunningTranslationLang('es')}
-          className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
-            runningTranslationLang === 'es'
-              ? 'bg-white text-[#1a1d1b] shadow-sm font-bold'
-              : 'text-[#8c918d]'
-          }`}
-        >
-          Reina-Valera
+          BSB
         </button>
       </div>
 
@@ -1184,10 +1178,10 @@ function HebrewAnalysContent() {
                   </div>
                 </div>
                 <p className="text-xs sm:text-sm text-[#575c58] leading-relaxed">
-                 Studera Gamla testamentets hebreiska grundtext ord för ord med translitteration, glosa och grammatik – 
-                 sida vid sida med löpande bibelöversättningar. Klicka på vilket ord som helst för att fördjupa dig i lexikondefinitioner, 
-                 ordrot och parallella bibelställen. Texten bygger på den masoretiska traditionen genom Codex Leningradensis (1008 e.Kr.) 
-                 via TAHOT-datasetet.
+                  Studera Gamla testamentets hebreiska grundtext ord för ord med translitteration, glosa och grammatik –
+                  sida vid sida med löpande bibelöversättningar. Klicka på vilket ord som helst för att fördjupa dig i lexikondefinitioner,
+                  ordrot och parallella bibelställen. Texten bygger på den masoretiska traditionen genom Codex Leningradensis (1008 e.Kr.)
+                  via TAHOT-datasetet.
                 </p>
               </div>
 
@@ -1276,7 +1270,7 @@ function HebrewAnalysContent() {
                   selectedChapter === 40 ||
                   selectedChapter === 41)
               ) {
-                return 'Versindelningen i detta kapitel skiljer sig mellan den masoretiska grundtexten och västerländska översättningar (som 1917 och ESV). Jämför gärna med en tryckt bibel om textraderna förskjuts.';
+                return 'Versindelningen i detta kapitel skiljer sig mellan den masoretiska grundtexten och västerländska översättningar (som 1917 och BSB). Jämför gärna med en tryckt bibel om textraderna förskjuts.';
               }
               if (selectedBookId === 'Jon' && (selectedChapter === 1 || selectedChapter === 2)) {
                 return 'Observera: Jona 1:17 i grundtexten motsvarar ofta Jona 2:1 i svenska och engelska översättningar, vilket gör att verserna i kapitel 2 ligger ett steg förskjutna.';
@@ -1326,12 +1320,12 @@ function HebrewAnalysContent() {
               </div>
             </div>
 
-            {/* PSALM DISCLAIMER FOR ESV / REINA-VALERA */}
-            {selectedBookId === 'Psa' && runningTranslationLang !== 'sv' && (
+            {/* PSALM DISCLAIMER FOR BSB */}
+            {selectedBookId === 'Psa' && runningTranslationLang === 'en' && (
               <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-xl text-blue-800 text-xs flex items-center gap-2">
                 <Info className="w-4 h-4 text-blue-600 flex-shrink-0" />
                 <div>
-                  Obs! Den {runningTranslationLang === 'es' ? 'spanska' : 'engelska'} översättningen i Psaltaren kan ligga i otakt med grundtexten på grund av olika hantering av psalmöverskrifter (vers 0/1). Svenska 1917 är fullt synkad.
+                  Obs! Den engelska översättningen (BSB) i Psaltaren kan ligga i otakt med grundtexten på grund av olika hantering av psalmöverskrifter (vers 0/1). Svenska 1917 är fullt synkad.
                 </div>
               </div>
             )}
@@ -1501,19 +1495,16 @@ function HebrewAnalysContent() {
                     </span>
                   </div>
                   <div className="bg-[#faf8f5] p-3 rounded-xl border border-[#e8e4df]">
-                    <strong className="text-[#1a1d1b] block mb-1">Löpande översättningar &amp; copyright</strong>
+                    <strong className="text-[#1a1d1b] block mb-1">Löpande översättningar &amp; källor</strong>
                     <p className="mb-2">
-                      Av upphovsrättsskäl används dessa etablerade bibelöversättningar för den löpande texten:
+                      För den löpande parallelltexten används:
                     </p>
-                    <ul className="list-disc pl-4 space-y-1">
+                    <ul className="list-disc pl-4 space-y-1.5">
                       <li>
                         <strong>Svenska:</strong> 1917 års kyrkobibel
                       </li>
                       <li>
-                        <strong>Engelska:</strong> English Standard Version (ESV)
-                      </li>
-                      <li>
-                        <strong>Spanska:</strong> Reina-Valera 1960 (RV1960)
+                        <strong>Engelska:</strong> Berean Standard Bible (BSB) – konservativ/evangelikal översättningstradition, baserad på modern textkritik och fritt tillgänglig i public domain.
                       </li>
                     </ul>
                   </div>

@@ -523,7 +523,7 @@ INSTRUKTIONER:
 
             <p className="text-xs sm:text-sm text-[#575c58] leading-relaxed">
               Att leda andra, förbereda predikningar och möta människor i livets alla skeden kräver som vi vet ett stort mått av både hjärta och engagemang.
-              Men för att kunna vara ett redskap för andra behöver du som bär uppgiften också få stanna upp, hämta andan och fylla på med ny glädje.
+              Men för att kunna vara ett redskap för andra behöver du som bär uppgiften också få stanna upp, hämta andan och ladda batterierna.
               Denna sidan får vara lite av en frizon i förberedelserna.
             </p>
 

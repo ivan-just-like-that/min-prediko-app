@@ -111,11 +111,12 @@ function normalizeStrongCode(rawCode) {
 }
 
 // ---------------------------------------------------------
-// LÖPANDE VERSÖVERSÄTTNING (SERVER API PROXY - 1917 BIBLE)
+// LÖPANDE VERSÖVERSÄTTNING (SERVER API PROXY - 1917 & BSB)
 // ---------------------------------------------------------
 function RunningVerseTranslation({ book, chapter, verse, lang = 'sv' }) {
   const [runningText, setRunningText] = useState('');
   const [loading, setLoading] = useState(true);
+  const activeLang = lang === 'en' ? 'en' : 'sv';
 
   useEffect(() => {
     let cancelled = false;
@@ -125,7 +126,7 @@ function RunningVerseTranslation({ book, chapter, verse, lang = 'sv' }) {
       setLoading(true);
       try {
         const res = await fetch(
-          `/api/verse-translation?book=${encodeURIComponent(book)}&chapter=${chapter}&verse=${verse}&lang=${lang}`
+          `/api/verse-translation?book=${encodeURIComponent(book)}&chapter=${chapter}&verse=${verse}&lang=${activeLang}`
         );
         const data = await res.json();
         if (!cancelled) setRunningText(data.text || '');
@@ -140,7 +141,7 @@ function RunningVerseTranslation({ book, chapter, verse, lang = 'sv' }) {
     return () => {
       cancelled = true;
     };
-  }, [book, chapter, verse, lang]);
+  }, [book, chapter, verse, activeLang]);
 
   if (loading) {
     return <p className="text-xs text-slate-400 italic mt-3 animate-pulse">Laddar löpande översättning...</p>;
@@ -150,20 +151,24 @@ function RunningVerseTranslation({ book, chapter, verse, lang = 'sv' }) {
 
   const labelMap = {
     sv: '1917 års kyrkobibel',
-    en: 'English Standard Version (ESV)',
-    es: 'Reina-Valera 1960',
+    en: 'Berean Standard Bible (BSB)',
   };
 
   return (
     <div className="mt-4 pt-3 border-t border-[#e8e4df]">
       <div className="flex items-center gap-2 mb-1">
         <span className="text-[10px] uppercase tracking-wider font-semibold text-[#8c918d]">
-          {labelMap[lang]}
+          {labelMap[activeLang]}
         </span>
       </div>
       <p className="text-sm text-[#2d312e] italic leading-relaxed pl-3 border-l-2 border-[#2d3732]">
         &quot;{runningText}&quot;
       </p>
+      {activeLang === 'en' && (
+        <p className="text-[11px] text-[#8c918d] mt-1.5 pl-3">
+          Not: BSB har en konservativ/evangelikal översättningstradition men bygger på modern textkritik och är i public domain.
+        </p>
+      )}
     </div>
   );
 }
@@ -412,7 +417,7 @@ function GrekiskAnalysContent() {
     { name: 'Populärt', desc: 'Se vad andra utforskar', href: '/populart', icon: TrendingUp, isAi: false },
   ];
 
- useEffect(() => {
+  useEffect(() => {
     fetchProfile();
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
@@ -608,8 +613,7 @@ function GrekiskAnalysContent() {
     }
   };
 
-    const handleSelectWord = (word) => {
-
+  const handleSelectWord = (word) => {
     setSelectedWord(word);
     setShowConcordance(false);
     setDeepLexiconOpen(false);
@@ -706,7 +710,6 @@ function GrekiskAnalysContent() {
       try {
         let data = null;
         let error = null;
-        let matchedBy = null;
 
         if (normalizedCode) {
           const resNorm = await supabase
@@ -716,7 +719,6 @@ function GrekiskAnalysContent() {
             .maybeSingle();
           data = resNorm.data;
           error = resNorm.error;
-          if (data) matchedBy = `strong_code (${normalizedCode})`;
         }
 
         if (!data && !error && rawCode && normalizedCode !== rawCode) {
@@ -727,7 +729,6 @@ function GrekiskAnalysContent() {
             .maybeSingle();
           data = resRaw.data;
           error = resRaw.error;
-          if (data) matchedBy = `raw strong_code (${rawCode})`;
         }
 
         if (!data && !error && lemmaValue) {
@@ -739,7 +740,6 @@ function GrekiskAnalysContent() {
             .maybeSingle();
           data = resLemma.data;
           error = resLemma.error;
-          if (data) matchedBy = `lemma (${lemmaValue})`;
         }
 
         if (cancelled) return;
@@ -836,18 +836,7 @@ function GrekiskAnalysContent() {
               : 'text-[#8c918d]'
           }`}
         >
-          ESV
-        </button>
-        <button
-          type="button"
-          onClick={() => setRunningTranslationLang('es')}
-          className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
-            runningTranslationLang === 'es'
-              ? 'bg-white text-[#1a1d1b] shadow-sm font-bold'
-              : 'text-[#8c918d]'
-          }`}
-        >
-          Reina-Valera
+          BSB
         </button>
       </div>
 
@@ -1644,19 +1633,16 @@ function GrekiskAnalysContent() {
               </div>
 
               <div className="bg-[#faf8f5] p-3 rounded-xl border border-[#e8e4df]">
-                <strong className="text-[#1a1d1b] block mb-1">Löpande översättningar &amp; copyright</strong>
+                <strong className="text-[#1a1d1b] block mb-1">Löpande översättningar &amp; källor</strong>
                 <p className="mb-2">
-                  Av upphovsrättsskäl så används dessa etablerade bibelöversättningar för den löpande texten:
+                  För den löpande parallelltexten används:
                 </p>
-                <ul className="list-disc pl-4 space-y-1">
+                <ul className="list-disc pl-4 space-y-1.5">
                   <li>
                     <strong>Svenska:</strong> 1917 års kyrkobibel
                   </li>
                   <li>
-                    <strong>Engelska:</strong> English Standard Version (ESV)
-                  </li>
-                  <li>
-                    <strong>Spanska:</strong> Reina-Valera 1960 (RV1960)
+                    <strong>Engelska:</strong> Berean Standard Bible (BSB) – konservativ/evangelikal översättningstradition, baserad på modern textkritik och fritt tillgänglig i public domain.
                   </li>
                 </ul>
               </div>

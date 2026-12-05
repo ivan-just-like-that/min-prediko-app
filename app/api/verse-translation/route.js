@@ -31,10 +31,10 @@ export async function GET(request) {
       'ruth': 'Ruth', 'rut': 'Ruth',
 
       'i samuel': 'I Samuel', 'i_samuel': 'I Samuel', '1_samuel': 'I Samuel', '1samuel': 'I Samuel', '1sam': 'I Samuel', '1_sam': 'I Samuel', '1sa': 'I Samuel', '1 samuel': 'I Samuel', '1_samuelsboken': 'I Samuel', '1samuelsboken': 'I Samuel', '1 samuelsboken': 'I Samuel', 'första samuelsboken': 'I Samuel',
-      'ii samuel': 'II Samuel', 'ii_samuel': 'II Samuel', '2_samuel': 'II Samuel', '2samuel': 'II Samuel', '2sam': 'II Samuel', '2_sam': 'II Samuel', '2sa': 'II Samuel', '2 samuel': 'II Samuel', '2_samuelsboken': 'II Samuel', '2samuelsboken': 'II Samuel', '2 samuelsboken': 'II Samuel', 'andra samuelsboken': 'II Samuel',
+      'ii samuel': 'II Samuel', 'ii_samuel': 'II Samuel', '2_samuel': 'II Samuel', '2samuel': 'II Samuel', '2sam': 'II Samuel', '2_sam': 'II Samuel', '2sa': 'I Samuel', '2 samuel': 'II Samuel', '2_samuelsboken': 'II Samuel', '2samuelsboken': 'II Samuel', '2 samuelsboken': 'II Samuel', 'andra samuelsboken': 'II Samuel',
 
       'i kings': 'I Kings', 'i_kings': 'I Kings', '1_kings': 'I Kings', '1kings': 'I Kings', '1kgs': 'I Kings', '1_kgs': 'I Kings', '1ki': 'I Kings', '1 kings': 'I Kings', '1_kungaboken': 'I Kings', '1kungaboken': 'I Kings', '1 kungaboken': 'I Kings', 'första kungaboken': 'I Kings',
-      'ii kings': 'II Kings', 'ii_kings': 'II Kings', '2_kings': 'II Kings', '2kings': 'II Kings', '2kgs': 'II Kings', '2_kgs': 'II Kings', '2ki': 'II Kings', '2 kings': 'II Kings', '2_kungaboken': 'II Kings', '2kungaboken': 'II Kings', '2 kungaboken': 'II Kings', 'andra kungaboken': 'II Kings',
+      'ii kings': 'II Kings', 'ii_kings': 'II Kings', '2_kings': 'II Kings', '2kings': 'II Kings', '2kgs': 'II Kings', '2_kgs': 'II Kings', '2ki': 'II Kings', '2 kings': 'II Kings', '2_kungaboken': 'II Kings', '2kungaboken': 'II Kings', '2 kungaboken': 'II Kings', 'andra kungaboken': 'II Samuel',
 
       'i chronicles': 'I Chronicles', 'i_chronicles': 'I Chronicles', '1_chronicles': 'I Chronicles', '1chronicles': 'I Chronicles', '1chr': 'I Chronicles', '1_chr': 'I Chronicles', '1ch': 'I Chronicles', '1 chronicles': 'I Chronicles', '1_krönikeboken': 'I Chronicles', '1krönikeboken': 'I Chronicles', '1 krönikeboken': 'I Chronicles', 'första krönikeboken': 'I Chronicles',
       'ii chronicles': 'II Chronicles', 'ii_chronicles': 'II Chronicles', '2_chronicles': 'II Chronicles', '2chronicles': 'II Chronicles', '2chr': 'II Chronicles', '2_chr': 'II Chronicles', '2ch': 'II Chronicles', '2 chronicles': 'II Chronicles', '2_krönikeboken': 'II Chronicles', '2krönikeboken': 'II Chronicles', '2 krönikeboken': 'II Chronicles', 'andra krönikeboken': 'II Chronicles',
@@ -184,8 +184,8 @@ export async function GET(request) {
       }
 
       verseText = data?.text || 'Text saknas för denna vers.';
-    } else {
-      // Komplett mappning till boknummer (1-66) för bolls.life (ESV & Reina-Valera)
+    } else if (lang === 'en') {
+      // Komplett mappning till boknummer (1-66) för bolls.life (BSB)
       const bookNumberMap = {
         // GT (1-39)
         'genesis': 1, 'gen': 1,
@@ -263,7 +263,7 @@ export async function GET(request) {
         return NextResponse.json({ text: `Bok saknas i mappningen: ${book}` });
       }
 
-      const translationCodes = lang === 'es' ? ['RV1960', 'LBLA', 'NTV'] : ['ESV', 'WEB', 'KJV'];
+      const translationCodes = ['BSB', 'WEB', 'KJV'];
 
       for (const code of translationCodes) {
         try {
@@ -280,8 +280,10 @@ export async function GET(request) {
       }
 
       if (!verseText) {
-        verseText = lang === 'es' ? 'Texto no disponible.' : 'Text not available.';
+        verseText = 'Text not available.';
       }
+    } else {
+      return NextResponse.json({ error: `Språk stöds inte: ${lang}` }, { status: 400 });
     }
 
     const cleanText = verseText
